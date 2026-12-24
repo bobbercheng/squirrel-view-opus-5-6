@@ -28,13 +28,28 @@ Everything in it is made by the code in `src/`. There are no photos, scans, down
 
 ## Rebuild
 
-`./make.sh` runs every step in order and overwrites `squirrel_view.mp4`. It needs Blender 5.1, ffmpeg and Python 3.13 with NumPy, SciPy, Numba, OpenCV, OpenEXR and scikit-image. Set `PY` to that Python if it is not the default `python3`.
+`./make.sh` runs every step in order and overwrites `squirrel_view.mp4`. It needs Blender 5.1, ffmpeg and Python 3.13 with NumPy, SciPy, Numba, OpenCV, OpenEXR and scikit-image. Set `PY` to that Python if it is not the default `python3`, and `BLENDER` to Blender's path if it is not on the `PATH`. It renders with Metal on a Mac, and with OptiX or else CUDA on an NVIDIA GPU; `CYCLES_DEVICE=CUDA` forces one of them.
 
 The picture takes about 16 seconds a frame on an M3 Pro, roughly 4 hours in all. It can be stopped and started again: finished frames are kept in `build/`. Delete that folder to start from nothing.
 
 In long runs on this Mac, Cycles sometimes drew the squirrel's limbs as black shapes. I did not find the cause; the GPU running short of memory is my best guess. So `render.py` renders at most 50 frames per Blender process and checks every frame for black holes. If it finds one, it throws that run away and `make.sh` starts it again.
 
 In a rebuild the acorns and the straw in the hollow lie a little differently, because this film's pile was made before my last changes to the hollow and the acorn.
+
+### On Google Colab
+
+blender.org has no Linux build of Blender 5.1 for ARM, so on an ARM machine, or without a GPU, the picture can be rendered on Colab. On an L4 (OptiX) a frame takes about 8 seconds, half the time of the M3 Pro. With the [`colab` CLI](https://pypi.org/project/google-colab-cli/) signed in, and steps 1 to 4 of `make.sh` done here except for `sunmap.py`:
+
+```bash
+colab new -s film --gpu L4
+colab/push.sh film                                                        # code, textures, geometry, track, tone curve
+colab ssh -s film -- bash /content/squirrel/colab/setup.sh                # Blender 5.1.2 and the Python packages
+colab ssh -s film -- 'mkdir -p /content/squirrel/build/log; nohup setsid bash /content/squirrel/colab/render.sh > /content/squirrel/build/log/render.log 2>&1 < /dev/null &'
+colab/pull.sh film                                                        # brings frames to build/exr until the render has ended
+colab stop -s film
+```
+
+`render.sh` skips finished frames, so after a lost session the same commands go on where it stopped, once `build/exr` has been copied to the new one. A Colab runtime accepts only one SSH connection at a time: close `pull.sh` before opening another.
 
 Only source code is included. Run the build locally to generate the assets, frames, audio and final video.
 

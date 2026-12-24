@@ -98,9 +98,18 @@ def euler_from(X, Z):
     X = X / np.linalg.norm(X, axis=1, keepdims=True); Y = np.cross(Z, X); Y /= np.linalg.norm(Y, axis=1, keepdims=True) + 1e-12; Zz = np.cross(X, Y)
     return np.stack([np.arctan2(Y[:, 2], Zz[:, 2]), -np.arcsin(np.clip(X[:, 2], -1, 1)), np.arctan2(X[:, 1], X[:, 0])], 1)
 
+def gpu(p):
+    """Select the machine's GPU backend: Metal on a Mac, OptiX or else CUDA on NVIDIA. CYCLES_DEVICE overrides the choice."""
+    for k in [os.environ['CYCLES_DEVICE']] if os.environ.get('CYCLES_DEVICE') else ('METAL', 'OPTIX', 'CUDA'):
+        try: p.compute_device_type = k
+        except TypeError: continue                                    # this Blender was built without that backend
+        p.get_devices()
+        if any(d.type == k for d in p.devices): print('render device', k, [d.name for d in p.devices if d.type == k], flush=True); return k
+    raise SystemExit('no GPU that Cycles can use')                    # rather stop than fall back to the processor for days without a word
+
 def device(spp=32, denoise=True, w=1920, h=1080):
-    p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'METAL'; p.get_devices()
-    for d in p.devices: d.use = d.type == 'METAL'
+    p = bpy.context.preferences.addons['cycles'].preferences; kind = gpu(p)
+    for d in p.devices: d.use = d.type == kind
     sc = bpy.context.scene; r = sc.render; r.engine = 'CYCLES'; c = sc.cycles; c.device = 'GPU'; c.samples = spp; c.use_adaptive_sampling = False; c.use_denoising = denoise; c.denoiser = 'OPENIMAGEDENOISE'; c.denoising_use_gpu = True; c.denoising_input_passes = 'RGB_ALBEDO_NORMAL'
     c.max_bounces = 7; c.diffuse_bounces = 3; c.glossy_bounces = 2; c.transmission_bounces = 5; c.transparent_max_bounces = 6; c.volume_bounces = 0; c.caustics_reflective = False; c.caustics_refractive = False; c.sample_clamp_indirect = 6; c.blur_glossy = .5; c.use_light_tree = False
     r.resolution_x, r.resolution_y, r.resolution_percentage = w, h, 100; r.use_persistent_data = True; r.film_transparent = False

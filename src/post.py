@@ -50,7 +50,7 @@ def temporal(d, i, reach=3):
     return acc / wt[..., None], m, float(wt.mean())
 
 # ------------------------------------------------------------------ light and dust in the air
-SUN = np.load(B + '/sunmap_axes.npz') if os.path.exists(B + '/sunmap_axes.npz') else None
+SUN = np.load(B + '/sunmap_axes.npz')                                                          # made by sunmap.py; without it the whole hollow would count as sunlit
 def sunmap():
     for part in OpenEXR.File(B + '/sunmap.exr').parts:
         if 'Mist' in part.name(): return np.asarray(next(iter(part.channels.values())).pixels, np.float32) * 250.
@@ -216,4 +216,4 @@ if __name__ == '__main__':
         for n, (i, w) in enumerate(P.imap(job, [(d, out, i) for i in ids], chunksize=size)):
             if w is None: miss.append(i)
             if n % 50 == 49: print(f'{n + 1}/{len(ids)}', flush=True)
-    print('done', len(ids) - len(miss), 'missing', miss[:40], len(miss))
+    print('done', len(ids) - len(miss), 'missing', miss[:40], len(miss)); sys.exit(1 if miss else 0)       # ffmpeg would end the film at the first gap

@@ -1,10 +1,10 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 # Rebuilds the film from nothing but the code in src/.
-# Needs: Blender 5.1 (as "blender"), ffmpeg, and a Python 3 with numpy scipy numba opencv-python OpenEXR scikit-image (path in $PY).
+# Needs: Blender 5.1 (as "blender", or its path in $BLENDER), ffmpeg, and a Python 3 with numpy scipy numba opencv-python OpenEXR scikit-image (path in $PY).
 set -e
-cd "${0:A:h}/src"; B=../build; PY=${PY:-python3}; export CYCLES_METAL_GROW_PERCENT=0
+cd "$(dirname "$0")/src"; B=../build; PY=${PY:-python3}; BLENDER=${BLENDER:-blender}; export CYCLES_METAL_GROW_PERCENT=0
 mkdir -p $B/tex $B/geo $B/exr $B/frames
-B=${B:A}
+B=$(cd $B && pwd)
 
 # 1. textures: bark, oak leaves in eight ages, humus
 $PY tex_bark.py $B/tex
@@ -15,19 +15,19 @@ $PY geo_hero.py  $B/tex $B/geo trunk limb land cavity
 $PY geo_trees.py $B/geo oakA oakB oakC under under2 br0 br1 br2 sprays
 $PY geo_floor.py $B/tex $B/geo ground litter fern sorrel moss shroom acorn twigs crumbs
 $PY geo_paw.py   $B/geo
-blender -b -P geo_pile.py -- 17 11
+"$BLENDER" -b --python-exit-code 1 -P geo_pile.py -- 17 11
 mv $B/geo/nest_17.npz $B/geo/nest.npz
 
 # 3. the squirrel: 30 s of eye path, gaze, focus, exposure, blinks, footfalls
 $PY film.py $B
 
 # 4. tone curve, and the shape of the sunbeam that enters the hollow
-blender -b --factory-startup -P lut.py -- $B/agx.npz
-blender -b -P sunmap.py
+"$BLENDER" -b --factory-startup --python-exit-code 1 -P lut.py -- $B/agx.npz
+"$BLENDER" -b --python-exit-code 1 -P sunmap.py
 
 # 5. picture (hours; can be stopped and resumed), finishing, sound
 #    Blender renders 50 frames per process and ends with status 3 while there is more to do
-for n in {1..60}; do s=0; blender -b -P render.py -- $B/exr 0 899 0 0 || s=$?; (( s == 3 )) || break; done
+for n in {1..60}; do s=0; "$BLENDER" -b --python-exit-code 1 -P render.py -- $B/exr 0 899 0 0 || s=$?; (( s == 3 )) || break; done
 (( s == 0 ))
 $PY post.py $B/exr $B/frames 0 899 1 5
 $PY audio.py $B/audio.wav

@@ -3,7 +3,7 @@ Linear EXR frames -> finished 8-bit pictures. In this order: temporal clean-up a
 forest air, focus of waking eyes, glare, eyelids, AgX tone curve, vignette, colour fringe, grain. Frames behind closed eyes are drawn without a render."""
 import sys, os, numpy as np, cv2, OpenEXR, numba as nb, scipy.fft as fft
 HERE = os.path.dirname(os.path.abspath(__file__)); B = HERE + '/../build'
-W, H, FPS = 1920, 1080, 30; K = 2 * 21. / 36. * W; PXR = K / 2                              # equisolid lens: r = K sin(theta / 2); pixels per radian on the axis
+Q = int(os.environ.get('FILM_SCALE', 1)); W, H, FPS = 1920 * Q, 1080 * Q, 30; K = 2 * 21. / 36. * W; PXR = K / 2                              # equisolid lens: r = K sin(theta / 2); pixels per radian on the axis. Q: 1 = 1080p, 2 = 4K; every size below that is meant in 1080p pixels is multiplied by it
 TR = dict(np.load(B + '/track.npz')); EYE, ROT, EV, LID = TR['eye'], TR['R'], TR['ev'][:, 1], TR['lid'][:, 1]
 def ss(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def rays(w, h):
@@ -34,8 +34,8 @@ def warp(cam, m, e, Ri, ej, Rj, mx, my, dd):
     for y in range(h):
         for x in range(w):
             a, b, c = cam[y, x]; z = m[y, x]; X = (M[0, 0] * a + M[0, 1] * b + M[0, 2] * c) * z + o[0]; Y = (M[1, 0] * a + M[1, 1] * b + M[1, 2] * c) * z + o[1]; Z = (M[2, 0] * a + M[2, 1] * b + M[2, 2] * c) * z + o[2]
-            d = np.sqrt(X * X + Y * Y + Z * Z) + 1e-9; q = k * np.sqrt(max(0., .5 * (1 + Z / d))) / (np.sqrt(X * X + Y * Y) + 1e-12); mx[y, x] = 960 + q * X - .5; my[y, x] = 540 - q * Y - .5; dd[y, x] = d
-def squash(c): return cv2.GaussianBlur(c / (c + .25), (0, 0), 1.4)
+            d = np.sqrt(X * X + Y * Y + Z * Z) + 1e-9; q = k * np.sqrt(max(0., .5 * (1 + Z / d))) / (np.sqrt(X * X + Y * Y) + 1e-12); mx[y, x] = W / 2 + q * X - .5; my[y, x] = H / 2 - q * Y - .5; dd[y, x] = d
+def squash(c): return cv2.GaussianBlur(c / (c + .25), (0, 0), 1.4 * Q)
 def turn(i, j): return np.degrees(np.arccos(np.clip((np.trace(ROT[i, 1].T @ ROT[j, 1]) - 1) / 2, -1, 1))), np.linalg.norm(EYE[i, 1] - EYE[j, 1])
 def temporal(d, i, reach=3):
     c, m = load(d, i); near = [j for n in range(1, reach + 1) for j in (i - n, i + n) if 0 <= j < len(EV)]; todo = []
@@ -86,7 +86,7 @@ SUNC = np.array([1.0, .83, .62]) * 9.5
 def beam(i, m, dens=.36):
     """In-scattered sunlight in the hollow, averaged over the shutter."""
     if not BY[i]: return None
-    m2 = cv2.resize(m, (W // 2, H // 2), interpolation=cv2.INTER_NEAREST); t = i / FPS; dr = np.array([.011 * t, .004 * t + .02 * np.sin(.7 * t), .007 * t]); s = sum(shaft(CAM2, m2, EYE[i, k].astype(np.float64), ROT[i, k].astype(np.float64), SMAP, AX, C0, SPAN, FAR, NOI, dr, i * 3 + k) for k in range(3)) / 3; s = cv2.GaussianBlur(s, (0, 0), 1.6)
+    m2 = cv2.resize(m, (W // 2, H // 2), interpolation=cv2.INTER_NEAREST); t = i / FPS; dr = np.array([.011 * t, .004 * t + .02 * np.sin(.7 * t), .007 * t]); s = sum(shaft(CAM2, m2, EYE[i, k].astype(np.float64), ROT[i, k].astype(np.float64), SMAP, AX, C0, SPAN, FAR, NOI, dr, i * 3 + k) for k in range(3)) / 3; s = cv2.GaussianBlur(s, (0, 0), 1.6 * Q)
     cs = np.einsum('ijk,k->ij', CAM2 @ ROT[i, 1].T.astype(np.float32), SV.astype(np.float32)); L = cv2.resize((s * dens * (.72 * hg(cs, .62) + .28 * hg(cs, -.15))).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR); return L[..., None] * (SUNC * 2. ** EV[i]).astype(np.float32)
 @nb.njit(fastmath=True)
 def lits(P, smap, ax, c0, span, far):
@@ -96,7 +96,7 @@ def lits(P, smap, ax, c0, span, far):
 @nb.njit(fastmath=True)
 def dab(img, m, x, y, d, r, I, col):
     """Light I spread as the eye would see a grain out of focus by r px: a soft point when sharp, a disc with a melting rim when not; hidden by anything nearer."""
-    h, w = m.shape; s2 = .42 + r * r / 4; g0 = 1 / (6.28319 * s2); b = min(1., max(0., (r - 1.2) / 1.8)); b = b * b * (3 - 2 * b); s = 1. + .24 * r; d0 = 1 / (3.14159 * (r * r + s * s / 5)); q = max(3.2 * np.sqrt(s2) * (b < 1), (r + s) * (b > 0))
+    h, w = m.shape; s2 = .42 * Q * Q + r * r / 4; g0 = 1 / (6.28319 * s2); b = min(1., max(0., (r / Q - 1.2) / 1.8)); b = b * b * (3 - 2 * b); s = Q + .24 * r; d0 = 1 / (3.14159 * (r * r + s * s / 5)); q = max(3.2 * np.sqrt(s2) * (b < 1), (r + s) * (b > 0))
     for v in range(max(0, int(y - q)), min(h - 1, int(y + q) + 1) + 1):
         for u in range(max(0, int(x - q)), min(w - 1, int(x + q) + 1) + 1):
             a2 = (u + .5 - x) ** 2 + (v + .5 - y) ** 2
@@ -116,7 +116,7 @@ def grains(img, m, X, Y, D, R, L, col):
         r = R[:, i].max() + 4
         if X[:, i].max() < -r or X[:, i].min() > w + r or Y[:, i].max() < -r or Y[:, i].min() > h + r: continue
         for k in range(ns - 1):
-            dx, dy = X[k + 1, i] - X[k, i], Y[k + 1, i] - Y[k, i]; q = max(1, int(np.ceil(np.sqrt(dx * dx + dy * dy) / max(.5, .22 * R[k, i]))))
+            dx, dy = X[k + 1, i] - X[k, i], Y[k + 1, i] - Y[k, i]; q = max(1, int(np.ceil(np.sqrt(dx * dx + dy * dy) / max(.5 * Q, .22 * R[k, i]))))
             for j in range(q):
                 f = (j + .5) / q; u = (k + f) / (ns - 1); t = min(1., min(u, 1 - u) / .25); I = (L[k, i] * (1 - f) + L[k + 1, i] * f) * t * t * (3 - 2 * t) / .75 / (ns - 1) / q
                 if I > 0: dab(img, m, X[k, i] + dx * f, Y[k, i] + dy * f, D[k, i] * (1 - f) + D[k + 1, i] * f, R[k, i] * (1 - f) + R[k + 1, i] * f, I, col)
@@ -131,8 +131,8 @@ class Dust:
         for b in range(moments):
             u = b / (moments - 1) * 2 - 1; j, w = (0, -u) if u < 0 else (2, u); e = EYE[i, 1] * (1 - w) + EYE[i, j] * w; R = ROT[i, 1] * (1 - w) + ROT[i, j] * w; R = R / np.linalg.norm(R, axis=0); t = t0 + u * .21 / FPS
             for P, I, tw, on in s.sets(t, TR['tau'][i, 1], e, inside, i):
-                c = (P - e) @ R; d = np.linalg.norm(c, axis=1); cz = c[:, 2] / d; q = K * np.sqrt(np.clip((1 + cz) / 2, 0, 1)) / (np.hypot(c[:, 0], c[:, 1]) + 1e-9); r = .5 * A * np.abs(1 / d - 1 / foc) * PXR; cs = (P - e) @ SV / d; ph = .72 * hg(cs, .62) + .28 * hg(cs, -.15); r1 = np.maximum(r, .55)
-                L = I * np.maximum(tw, 0) * ph * (k_in if on == 1 else k_out) * ex / d ** 2 * r1 ** 2 / (r1 + .35) ** 2 * (lits(P, SMAP, AX, C0, SPAN, FAR) if on == 1 else 1.); way.setdefault(on, []).append((W / 2 + q * c[:, 0], H / 2 - q * c[:, 1], d, r, L, (cz < -.05) & (d > .012) & (r < 120)))
+                c = (P - e) @ R; d = np.linalg.norm(c, axis=1); cz = c[:, 2] / d; q = K * np.sqrt(np.clip((1 + cz) / 2, 0, 1)) / (np.hypot(c[:, 0], c[:, 1]) + 1e-9); r = .5 * A * np.abs(1 / d - 1 / foc) * PXR; cs = (P - e) @ SV / d; ph = .72 * hg(cs, .62) + .28 * hg(cs, -.15); r1 = np.maximum(r / Q, .55)
+                L = I * np.maximum(tw, 0) * ph * (k_in if on == 1 else k_out) * ex / d ** 2 * Q ** 2 * r1 ** 2 / (r1 + .35) ** 2 * (lits(P, SMAP, AX, C0, SPAN, FAR) if on == 1 else 1.); way.setdefault(on, []).append((W / 2 + q * c[:, 0], H / 2 - q * c[:, 1], d, r, L, (cz < -.05) & (d > .012) & (r < 120 * Q)))
         for on, a in way.items():
             X, Y, D, R, L, ok = (np.array([k[n] for k in a]) for n in range(6)); g = ok.all(0) & (L.max(0) > 0); lay = np.zeros_like(img); grains(lay, m, X[:, g], Y[:, g], D[:, g], R[:, g], L[:, g], SUNC); img = img + lay / (1 + lay.max(-1, keepdims=True) / GLINT[on])
         return img
@@ -144,18 +144,18 @@ class Dust:
 # ------------------------------------------------------------------ optics of the eye
 def psf(h, w, seed=8):
     """Glare of a very bright point: 1 / r^2 skirt with the fine uneven rays an eye draws round the sun."""
-    y, x = np.mgrid[0:h, 0:w].astype(np.float32); y -= h // 2; x -= w // 2; r2 = x * x + y * y; a = np.arctan2(y, x); g = np.random.default_rng(seed); ray = np.zeros_like(a)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32); y = (y - h // 2) / Q; x = (x - w // 2) / Q; r2 = x * x + y * y; a = np.arctan2(y, x); g = np.random.default_rng(seed); ray = np.zeros_like(a)
     for n in (7, 11, 17, 26, 41, 63, 90): ray += np.cos(n * a + g.uniform(0, 6.28)) * g.uniform(.5, 1.)
-    ray = np.exp(.55 * ray / ray.std() * np.clip(np.sqrt(r2) / 14, 0, 1)); return np.fft.ifftshift(.030 / (r2 + 60.) * ray / ray.mean() * np.exp(-np.sqrt(r2) / 420))
+    ray = np.exp(.55 * ray / ray.std() * np.clip(np.sqrt(r2) / 14, 0, 1)); return np.fft.ifftshift(.030 / (r2 + 60.) * ray / ray.mean() * np.exp(-np.sqrt(r2) / 420)) / Q ** 2
 PSF = None
 def glare(c):
     global PSF; h2, w2 = H // 2, W // 2; s = cv2.resize(c, (w2, h2), interpolation=cv2.INTER_AREA); hot = np.clip(s - 22, 0, 900); out = np.zeros_like(s)
     if hot.max() > 0:
-        fh, fw = fft.next_fast_len(h2 + 700), fft.next_fast_len(w2 + 700)
+        fh, fw = fft.next_fast_len(h2 + 700 * Q), fft.next_fast_len(w2 + 700 * Q)
         if PSF is None: PSF = fft.rfft2(psf(fh, fw))
         for k in range(3): out[..., k] = np.maximum(fft.irfft2(fft.rfft2(hot[..., k], (fh, fw)) * PSF, (fh, fw))[:h2, :w2], 0)
         out *= np.array([1.0, .86, .68], np.float32)
-    q = np.minimum(s, 60); lo = cv2.resize(q, (W // 8, H // 8), interpolation=cv2.INTER_AREA); b = .016 * cv2.GaussianBlur(q, (0, 0), 1.6) + .012 * cv2.GaussianBlur(q, (0, 0), 6) + cv2.resize(.011 * cv2.GaussianBlur(lo, (0, 0), 6.5) + .011 * cv2.GaussianBlur(lo, (0, 0), 24, borderType=cv2.BORDER_REPLICATE), (w2, h2), interpolation=cv2.INTER_LINEAR)
+    q = np.minimum(s, 60); lo = cv2.resize(q, (W // 8, H // 8), interpolation=cv2.INTER_AREA); b = .016 * cv2.GaussianBlur(q, (0, 0), 1.6 * Q) + .012 * cv2.GaussianBlur(q, (0, 0), 6 * Q) + cv2.resize(.011 * cv2.GaussianBlur(lo, (0, 0), 6.5 * Q) + .011 * cv2.GaussianBlur(lo, (0, 0), 24 * Q, borderType=cv2.BORDER_REPLICATE), (w2, h2), interpolation=cv2.INTER_LINEAR)
     return c * (1 - .05) + cv2.resize(out + b, (W, H), interpolation=cv2.INTER_LINEAR)
 def disc(c, r):
     if r < .6: return c
@@ -164,7 +164,7 @@ YY, XX = np.mgrid[0:H, 0:W].astype(np.float32); XN = (XX - W / 2) / (W / 2)
 def lids(c, k, warm):
     """k: 0 open .. 1 shut. Both lids are far too close to be in focus; the upper one does most of the travelling."""
     if k <= 0: return c
-    s = 105.; o = (1 - k) ** .85; mid = H * (.50 + .17 * k); h = -s + o * (H * .80 + s); arch = 1 - .30 * XN ** 2 * o; up = mid - h * arch * 1.06; lo = mid + h * arch * .86
+    s = 105. * Q; o = (1 - k) ** .85; mid = H * (.50 + .17 * k); h = -s + o * (H * .80 + s); arch = 1 - .30 * XN ** 2 * o; up = mid - h * arch * 1.06; lo = mid + h * arch * .86
     M = ss(up - s, up + s, YY) * (1 - ss(lo - s, lo + s, YY)); M = (M ** 1.5)[..., None].astype(np.float32); return c * M + (1 - M) * M * 0 + (1 - M) * np.array([.020, .0042, .0016], np.float32) * warm
 
 # ------------------------------------------------------------------ tone and print
@@ -180,7 +180,7 @@ def agx(c, lut, lo, hi, gain):
             for z in range(3):
                 e = (lut[i, j, k, z] * (1 - a) + lut[i + 1, j, k, z] * a) * (1 - b) + (lut[i, j + 1, k, z] * (1 - a) + lut[i + 1, j + 1, k, z] * a) * b; g = (lut[i, j, k + 1, z] * (1 - a) + lut[i + 1, j, k + 1, z] * a) * (1 - b) + (lut[i, j + 1, k + 1, z] * (1 - a) + lut[i + 1, j + 1, k + 1, z] * a) * b; out[y, x, z] = e * (1 - d) + g * d
     return out
-RR = np.sqrt(((XX - W / 2) ** 2 + (YY - H / 2) ** 2)) / np.hypot(W / 2, H / 2); VIG = (1 - .30 * ss(.35, 1.12, RR) ** 1.2)[..., None].astype(np.float32); GR = [cv2.GaussianBlur(np.random.default_rng(90 + k).normal(size=(H, W, 3)).astype(np.float32), (0, 0), .62) for k in range(6)]; GR = [.72 * g.mean(-1, keepdims=True) * 1.7 + .28 * g for g in GR]; GR = [g / g.std() for g in GR]
+RR = np.sqrt(((XX - W / 2) ** 2 + (YY - H / 2) ** 2)) / np.hypot(W / 2, H / 2); VIG = (1 - .30 * ss(.35, 1.12, RR) ** 1.2)[..., None].astype(np.float32); GR = [cv2.GaussianBlur(np.random.default_rng(90 + k).normal(size=(H, W, 3)).astype(np.float32), (0, 0), .62 * Q) for k in range(6)]; GR = [.72 * g.mean(-1, keepdims=True) * 1.7 + .28 * g for g in GR]; GR = [g / g.std() for g in GR]
 def fringe(c, a=.00055):
     out = c.copy()
     for k, s in ((0, 1 - a), (2, 1 + a)): out[..., k] = cv2.warpAffine(c[..., k], np.float32([[s, 0, (1 - s) * W / 2], [0, s, (1 - s) * H / 2]]), (W, H), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
@@ -201,7 +201,7 @@ def finish(d, i, parts=('tf', 'beam', 'dust', 'glare')):
             b = beam(i, m)
             if b is not None: c = c + b
         if 'dust' in parts: DUST = DUST or Dust(); c = DUST.add(c.astype(np.float32), m, i)
-        c = disc(c, WAKE(t))
+        c = disc(c, WAKE(t) * Q)
         if 'glare' in parts: c = glare(c)
         c = lids(c, k, .3 if IN[i] else 1.)
     x = agx(np.ascontiguousarray(fringe((c * VIG).astype(np.float32))), LUT, LO, HI, np.float32(2 ** (.35 + LIFT(t)))); x = grade(x); g = np.random.default_rng(i); n = GR[i % 6][::g.choice([1, -1]), ::g.choice([1, -1])]; n = np.roll(n, (int(g.integers(H)), int(g.integers(W))), (0, 1)); l = x.mean(-1, keepdims=True); x = x + n * (.0035 + .0125 * np.sqrt(np.clip(l, 0, 1)) * (1 - .75 * np.clip(l, 0, 1))) * (1 if k < .999 else .4); x = x * float(1 - ss(29.72, 29.86, t)); return (np.clip(x, 0, 1) * 255 + .5).astype(np.uint8), info

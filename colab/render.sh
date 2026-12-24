@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Runs on the Colab VM: renders all missing frames, 50 per Blender process like make.sh, and starts again after a crash or a black hole.
-# usage: render.sh [FIRST LAST]      log: build/log/render.log      ends with a line "RENDER DONE" or "RENDER FAILED"
+# usage: render.sh [FIRST LAST], with FILM_SCALE=2 for 4K      log: build/log/render.log      ends with a line "RENDER DONE" or "RENDER FAILED"
 set -uo pipefail
-cd /content/squirrel/src; BL=/content/blender-5.1.2-linux-x64/blender; B=/content/squirrel/build; mkdir -p $B/exr $B/log
+cd /content/squirrel/src; BL=/content/blender-5.1.2-linux-x64/blender; B=/content/squirrel/build; X=; [ ${FILM_SCALE:-1} = 1 ] || X=_${FILM_SCALE}x; E=$B/exr$X; mkdir -p $E $B/log
 [ -s $B/sunmap.exr ] && [ -s $B/sunmap_axes.npz ] || $BL -b --python-exit-code 9 -P sunmap.py > $B/log/sunmap.log 2>&1 || { echo "RENDER FAILED sunmap"; exit 1; }
 bad=0
 for n in $(seq 60); do
-  s=0; $BL -b --python-exit-code 9 -P render.py -- $B/exr ${1:-0} ${2:-899} 0 0 2>&1 | grep --line-buffered -E '^@@|render device|Error|Traceback|error|forest' ; s=${PIPESTATUS[0]}
-  if [ $s = 0 ]; then echo "RENDER DONE $(ls $B/exr | grep -c '^f....\.exr$') frames"; exit 0; fi
+  s=0; $BL -b --python-exit-code 9 -P render.py -- $E ${1:-0} ${2:-899} 0 0 2>&1 | grep --line-buffered -E '^@@|render device|Error|Traceback|error|forest' ; s=${PIPESTATUS[0]}
+  if [ $s = 0 ]; then echo "RENDER DONE $(ls $E | grep -c '^f....\.exr$') frames"; exit 0; fi
   if [ $s = 3 ]; then bad=0; else bad=$((bad + 1)); echo "blender ended with status $s ($bad in a row)"; [ $bad -lt 3 ] || break; fi
 done
 echo "RENDER FAILED status $s"; exit 1

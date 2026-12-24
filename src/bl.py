@@ -107,7 +107,8 @@ def gpu(p):
         if any(d.type == k for d in p.devices): print('render device', k, [d.name for d in p.devices if d.type == k], flush=True); return k
     raise SystemExit('no GPU that Cycles can use')                    # rather stop than fall back to the processor for days without a word
 
-def device(spp=32, denoise=True, w=1920, h=1080):
+SCALE = int(os.environ.get('FILM_SCALE', 1))                         # 1 = 1920 x 1080, 2 = 3840 x 2160
+def device(spp=32, denoise=True, w=1920 * SCALE, h=1080 * SCALE):
     p = bpy.context.preferences.addons['cycles'].preferences; kind = gpu(p)
     for d in p.devices: d.use = d.type == kind
     sc = bpy.context.scene; r = sc.render; r.engine = 'CYCLES'; c = sc.cycles; c.device = 'GPU'; c.samples = spp; c.use_adaptive_sampling = False; c.use_denoising = denoise; c.denoiser = 'OPENIMAGEDENOISE'; c.denoising_use_gpu = True; c.denoising_input_passes = 'RGB_ALBEDO_NORMAL'

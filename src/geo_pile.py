@@ -49,4 +49,7 @@ for f in range(1, 201):
 Ms = mats(); e = np.array([.158, 0, 6.539]); h = Ms[-1, :3, 3]; d = h - e; L = np.linalg.norm(d); d /= L; oc = [round(float(np.linalg.norm(np.cross(m[:3, 3] - e, d))) * 1000, 1) for m in Ms[:-1] if 0 < (m[:3, 3] - e) @ d < L]
 print('SEED', seed, 'still moving mm', (np.abs(M0 - Ms)[:, :3, 3].max() * 1000).round(3), 'hero', h.round(4), 'axis', Ms[-1, :3, 2].round(2), 'clear line of sight mm', min(oc + [99]))
 print('pos', ' '.join('(%.3f %.3f %.3f)' % tuple(m[:3, 3]) for m in Ms))
-uv = np.stack([X, Y], -1).reshape(-1, 2) * 3; np.savez(GEO + f'nest_{seed}.npz', m_v=nv.astype(np.float32), m_f=nf.astype(np.int32), m_uv=uv.astype(np.float32), m_c=((N_ - H) / .02).reshape(-1).astype(np.float32), hx=hx, hy=hy, H=N_, ok=ok, M=Ms)
+near = ok                                                        # trim: the corners of the rectangle would stick out through the bark (r > .244), except for a rim of three cells that closes the floor against the walls
+for _ in range(3): near = near | np.any([np.roll(near, s, a) for a in (0, 1) for s in (1, -1)], 0)
+cut = ~ok & ~near & (np.hypot(X, Y) > .240); kf = nf[~cut.reshape(-1)[nf].any(1)]
+uv = np.stack([X, Y], -1).reshape(-1, 2) * 3; np.savez(GEO + f'nest_{seed}.npz', m_v=nv.astype(np.float32), m_f=kf.astype(np.int32), m_uv=uv.astype(np.float32), m_c=((N_ - H) / .02).reshape(-1).astype(np.float32), hx=hx, hy=hy, H=N_, ok=ok, M=Ms)

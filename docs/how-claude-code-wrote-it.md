@@ -4,7 +4,7 @@
 
 Claude Code is a program for the terminal in which the AI model Claude works on a task: it writes files, runs commands and reads the results, including pictures.
 
-Here Claude did not draw or film anything. It wrote Python programs, and the programs make the film: they build the forest, move the squirrel, calculate the light in every frame and compute the sound. No image, video or audio model is involved.
+Here Claude did not draw or film anything. It wrote Python programs, and the programs make the film: they build the forest, move the squirrel, calculate the light in every frame and compute the sound. No model that generates pictures, video or audio is involved. (Blender's noise filter, Open Image Denoise, is a small neural network, but it only cleans up the rendered frames.)
 
 It worked in a loop: **write one part, render a small test picture, look at it, fix what is wrong, go on to the next part.**
 
@@ -17,7 +17,8 @@ There is no public log of the run that made the code in this repository, and its
 | Tool and model | Claude Code 2.1.358 with Claude Opus 5.6 at `max` effort |
 | Prompt | the four lines in [PROMPT.md](../PROMPT.md), sent once, with no further messages |
 | Extra note (`CLAUDE.md`) | which programs are installed (Blender 5.1.2, ffmpeg, Python), work only in this folder and offline, leave other programs on the machine alone, deliver the source and one build command, do not render the full film |
-| Blocked | web search, GitHub and this project's files, so it could not copy |
+| Permission questions | switched off, so it never had to wait for an answer |
+| Blocked | web search, GitHub and this project's files. The log shows that it downloaded nothing but Python packages and never opened this project's files |
 
 ## What it did, step by step
 
@@ -26,23 +27,23 @@ Times are hours and minutes from the start.
 | Time | What Claude did | Closest files in this repository's `src/` |
 |---|---|---|
 | 0:00 | Looked at the machine: memory, graphics card, what this Blender can do. It wrote no film code for the first 8 minutes. | |
-| 0:08 | Wrote its own tools first: noise, meshes, materials. Then leaves with veins, and leaf litter. | `noise.py`, `meshlib.py`, `mats.py`, `tex_leaf.py` |
+| 0:08 | Wrote its own tools first: noise, meshes, materials. Then leaves with veins, and leaf litter. | `noise.py`, `meshlib.py`, `mats.py`, `tex_leaf.py`, `geo_floor.py` |
 | 0:17 | The old oak with its nest hole, then ground, trees, moss, ferns, mushrooms, a log and a puddle. | `tex_bark.py`, `geo_hero.py`, `geo_trees.py`, `geo_floor.py`, `stage.py`, `floor.py` |
 | 0:31 | The acorn, the furry forelegs, the squirrel's head and body (we see its face mirrored in the puddle), the hawk. | `geo_floor.py`, `geo_paw.py`, `rig.py`, `extras.py` |
-| 0:53 | The timeline, which is the story as numbers: where the head is, where it looks, focus, blinks, footfalls and the hawk's flight, all as functions of time. | `film.py` |
+| 0:53 | The timeline, which is the story as numbers: where the head is, where it looks, focus and blinks, all as functions of time. Then the inside of the nest, and at 1:03 the footfalls and the hawk's flight. | `film.py`, `extras.py`, `geo_pile.py` |
 | 1:05 | The movement: paws, arms, acorn and hawk follow that timeline. Then still pictures from the whole film, and a round of fixes. | `pawpose.py`, `rig.py`, `scene.py` |
 | 1:27 | Rendering, finishing (glare, eyelids, colours, grain) and one command that builds everything. | `render.py`, `post.py`, and `make.sh` next to `src/` |
 | 1:32–2:07 | A rough version of the whole film, 384 × 216 pixels and 8 frames a second, rendered in the background and checked scene by scene. | |
 | 1:35 | Meanwhile the sound, computed from the same timeline, so footsteps land on the right frame. | `audio.py` |
-| 2:08–3:03 | Repairs: the nest scene, the hawk at the entrance, arms that stretched too far, a complete build from an empty folder, a better hawk's head, render speed. | |
+| 2:08–3:03 | Repairs: the nest scene, the hawk at the entrance, arms that stretched too far, an encoding step that hung, a better hawk's head. Also a complete test build from an empty folder and, at the end, measurements of the render speed. | |
 
 The code in this repository has no puddle, and its squirrel's head and body only cast a shadow.
 
-The run was stopped at 3:03, when the code was complete and Claude was only measuring speed. The full film was never rendered. Afterwards the build command was tested once more with 8 small frames and sound, and it worked.
+The run was stopped by hand at 3:03, before Claude had finished. The build command already worked, but Claude was still testing a faster render setting, and its README still had a gap where the measured times should go. The full film was never rendered. Afterwards the build command was tested once more with 8 small frames and sound, and it worked.
 
 ## Look and fix
 
-Claude can read pictures, so it checked its own work: it opened 69 pictures in three hours, nearly all of them test renders. Top row: an early try. Bottom row: after fixing.
+Claude can read pictures, so it checked its own work: it opened 69 pictures in three hours, nearly all of them test renders. Top row: before. Bottom row: after fixing.
 
 ![Four pairs of test pictures: bark and nest hole, paws on the acorn, the squirrel's face, the hawk's head](look-and-fix.jpg)
 
@@ -68,13 +69,13 @@ It also found technical faults this way. Leaves came out purple because their te
 
 | | This run | The author's run |
 |---|---|---|
-| Time | 3 h 3 min, without the full render | 10 h 40 min; his post does not say whether that includes the render |
-| Cost at API prices | about $27 | about $213 |
+| Time | 3 h 3 min, without the full render | 10 h 40 min, probably with the full render, which took [about 4 hours](https://x.com/DanielZambrini/status/2135383891959775255) |
+| Cost at API prices | about $28 | about $213 |
 | Python code | 31 files, 6,629 lines | 28 files, 2,479 lines, but much longer ones |
 | Code symbols (names, numbers, operators, texts) | about 102,600 | about 102,500 |
-| Commands run, pictures opened | 221 and 69 | not known |
+| Commands run, pictures opened | 219 and 69 | not known |
 
-The author's time and cost are from his posts ([time](https://x.com/DanielZambrini/status/2135352552531108343), [cost](https://x.com/DanielZambrini/status/2135483245475320059)). The cost of this run is worked out from its token counts and the list prices of December 2026. The code figures are for the author's first version; support for NVIDIA cards, Colab and 4K was added to this repository later.
+The author's time and cost are from his posts ([time](https://x.com/DanielZambrini/status/2135352552531108343), [cost](https://x.com/DanielZambrini/status/2135483245475320059)). The cost of this run is Claude Code's own count, at the list prices of December 2026. The code figures are for the author's first version; support for NVIDIA cards, Colab and 4K was added to this repository later.
 
 ## How close is the result?
 
@@ -84,4 +85,4 @@ The author's time and cost are from his posts ([time](https://x.com/DanielZambri
 
 ## What this does not prove
 
-It is one run with a reconstructed prompt. It shows that a prompt this short, with the extra note above, is enough to get code that builds this kind of film. It does not show that these were the author's words. The extra note named Blender, so the choice of Blender says nothing.
+It is one run with a reconstructed prompt. It shows that a prompt this short, with the extra note above, is enough to get code for this kind of film, although only a rough version was rendered. It does not show that these were the author's words. The extra note named Blender, so the choice of Blender says nothing.

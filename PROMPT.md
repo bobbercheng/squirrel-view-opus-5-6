@@ -15,7 +15,7 @@ Do not use downloaded 3D assets, photographs or prerecorded audio.
 | 3 | [19 November 2026](https://x.com/DanielZambrini/status/2123362484287402444): "It should be done with code only, do not use any text to video or img to video models" |
 | 4 | [22 December 2026](https://x.com/DanielZambrini/status/2135352552531108343), his list for this version: "No AI video generation. No downloaded 3D assets. No photographs. No prerecorded audio." |
 
-The two November posts are about an earlier squirrel film, made with a different model. Line 4 is the least certain: he may have asked for it, or only described the result.
+The two November posts are about two earlier squirrel films, made with other models. The [first](https://x.com/DanielZambrini/status/2123047210182955440) used generated pictures and an image-to-video model, the [second](https://x.com/DanielZambrini/status/2123360069513302141) used downloaded photo scans. That may be why the later version rules out both. Line 4 is still the least certain: he may have asked for it, or only described the result.
 
 ## Try it
 
@@ -26,6 +26,6 @@ mkdir squirrel && cd squirrel
 claude --model claude-opus-5-6 --effort max
 ```
 
-Expect it to work for hours and to use many tokens: about $27 at API prices in our test, which did not render the full film, and about $213 in the author's run. Claude Code asks before it runs commands unless you allow them.
+Expect it to work for hours and to use many tokens: about $28 at API prices in our test, which did not render the full film, and about $213 in the author's run. Claude Code asks before it runs commands, and waits for you, unless you allow them.
 
-You get a similar film, not the same one, because Claude writes new code every time. [How Claude Code wrote the code](docs/how-claude-code-wrote-it.md) describes our test step by step. It also had a short extra note, which is listed there.
+You get a similar film, not the same one, because Claude writes new code every time. [How Claude Code wrote the code](docs/how-claude-code-wrote-it.md) describes our test step by step. It had these questions switched off, and it also got a short extra note, which is listed there.

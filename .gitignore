@@ -2,6 +2,9 @@
 *
 !/.gitignore
 !/README.md
+!/PROMPT.md
+!/docs/
+!/docs/*
 !/make.sh
 !/src/
 !/src/*.py

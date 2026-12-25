@@ -4,6 +4,8 @@
 
 Everything in it is made by the code in `src/`. There are no photos, scans, downloaded models, stock sounds or generative video/image models.
 
+Its author, Daniel Zambrini, says Claude Opus 5.6 wrote it from a single prompt. [PROMPT.md](PROMPT.md) has a reconstruction of that prompt, and [How Claude Code wrote the code](docs/how-claude-code-wrote-it.md) follows, step by step, a second run made with it. The original run has no public log.
+
 ## What happens
 
 | Time | |
